@@ -4,19 +4,18 @@ set -e
 echo "[ENTRYPOINT] Listing contents of /data:"
 ls -la /data || true
 
-# Find the main base .osrm graph file (excluding auxiliary files like .osrm.hsgr, .osrm.cnbg, etc.)
-MAP_FILE=$(find /data -maxdepth 1 -type f -name "*.osrm" | grep -v "\.osrm\." | head -n 1)
+# Find any OSRM artifact file in /data and extract the base path ending in .osrm
+ANY_OSRM_FILE=$(find /data -maxdepth 1 -type f -name "*osrm*" | head -n 1)
 
-if [ -z "$MAP_FILE" ]; then
-  MAP_FILE=$(find /data -maxdepth 1 -type f -name "*osrm*" ! -name "*.*.osrm*" ! -name "*.hsgr" ! -name "*.cnbg" ! -name "*.ebg*" ! -name "*.names" ! -name "*.edges" ! -name "*.properties" | head -n 1)
-fi
-
-if [ -z "$MAP_FILE" ]; then
-  echo "[ENTRYPOINT ERROR] No base .osrm map artifact found in /data directory!"
+if [ -z "$ANY_OSRM_FILE" ]; then
+  echo "[ENTRYPOINT ERROR] No .osrm map artifacts found in /data directory!"
   exit 1
 fi
 
-echo "[ENTRYPOINT] Base OSRM map data selected: $MAP_FILE"
+# Strip any trailing extension after .osrm to get the exact base path for osrm-routed
+MAP_FILE=$(echo "$ANY_OSRM_FILE" | sed -E 's/(.*\.osrm).*/\1/')
+
+echo "[ENTRYPOINT] Target OSRM base path: $MAP_FILE"
 echo "[ENTRYPOINT] Starting osrm-routed --algorithm ch on 127.0.0.1:5000..."
 
 osrm-routed --algorithm ch "$MAP_FILE" --ip 127.0.0.1 --port 5000 &
@@ -52,5 +51,6 @@ while true; do
 
   sleep 2
 done
+
 
 
