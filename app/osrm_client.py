@@ -47,7 +47,7 @@ class OSRMClient:
         """
         formatted_coords = [f"{lng},{lat}" for lat, lng in coordinates]
         coords_str = ";".join(formatted_coords)
-        url = f"{self.base_url}/trip/v1/driving/{coords_str}?source=first&destination=first&roundtrip=true&overview=full&geometries=geojson&steps=true"
+        url = f"{self.base_url}/trip/v1/driving/{coords_str}?source=first&roundtrip=true&overview=full&geometries=geojson&steps=true"
 
         async with httpx.AsyncClient(timeout=15.0) as client:
             res = await client.get(url)
