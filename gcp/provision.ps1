@@ -23,7 +23,13 @@ $Region    = if ($env:GCP_REGION) { $env:GCP_REGION } else { "australia-southeas
 $RepoName  = "ss-osrm-repo"
 
 Write-Host "Checking gcloud authentication and selected project..." -ForegroundColor Cyan
+
+# Prevent gcloud stderr diagnostic messages from triggering NativeCommandError in PowerShell
+$oldEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 $currentProject = (gcloud config get-value project 2>$null).Trim()
+$ErrorActionPreference = $oldEap
+
 if ($currentProject -ne $ProjectId) {
     Write-Error "Current GCP project is '$currentProject'. Please run 'gcloud config set project $ProjectId' first."
     exit 1
@@ -33,21 +39,28 @@ if ($Up) {
     Write-Host "=== Provisioning GCP Resources for $ProjectId ===" -ForegroundColor Green
 
     Write-Host "Enabling required APIs..." -ForegroundColor Cyan
+    $ErrorActionPreference = 'Continue'
     gcloud services enable `
         run.googleapis.com `
         artifactregistry.googleapis.com `
         cloudbuild.googleapis.com `
-        iam.googleapis.com --project $ProjectId
+        iam.googleapis.com --project $ProjectId 2>$null
+    $ErrorActionPreference = $oldEap
 
     Write-Host "Checking Artifact Registry repository '$RepoName'..." -ForegroundColor Cyan
-    $existingRepo = gcloud artifacts repositories list --project $ProjectId --location $Region --filter="name:$RepoName" --format="value(name)" 2>$null
+    $ErrorActionPreference = 'Continue'
+    $existingRepo = (gcloud artifacts repositories list --project $ProjectId --location $Region --filter="name:$RepoName" --format="value(name)" 2>$null)
+    $ErrorActionPreference = $oldEap
+
     if (-not $existingRepo) {
         Write-Host "Creating Artifact Registry repository '$RepoName' in $Region..." -ForegroundColor Yellow
+        $ErrorActionPreference = 'Continue'
         gcloud artifacts repositories create $RepoName `
             --repository-format=docker `
             --location=$Region `
             --description="Docker repository for OSRM Perth Microservice" `
-            --project $ProjectId
+            --project $ProjectId 2>$null
+        $ErrorActionPreference = $oldEap
     } else {
         Write-Host "Artifact Registry repository '$RepoName' already exists." -ForegroundColor Green
     }
@@ -59,21 +72,32 @@ if ($Down) {
     Write-Host "=== Teardown GCP Resources for $ProjectId ===" -ForegroundColor Yellow
 
     Write-Host "Checking Cloud Run service 'ss-osrm'..." -ForegroundColor Cyan
-    $serviceExists = gcloud run services list --project $ProjectId --region $Region --filter="SERVICE:ss-osrm" --format="value(SERVICE)" 2>$null
+    $ErrorActionPreference = 'Continue'
+    $serviceExists = (gcloud run services list --project $ProjectId --region $Region --filter="SERVICE:ss-osrm" --format="value(SERVICE)" 2>$null)
+    $ErrorActionPreference = $oldEap
+
     if ($serviceExists) {
         Write-Host "Deleting Cloud Run service 'ss-osrm'..." -ForegroundColor Yellow
-        gcloud run services delete ss-osrm --region $Region --quiet --project $ProjectId
+        $ErrorActionPreference = 'Continue'
+        gcloud run services delete ss-osrm --region $Region --quiet --project $ProjectId 2>$null
+        $ErrorActionPreference = $oldEap
     } else {
         Write-Host "Cloud Run service 'ss-osrm' does not exist." -ForegroundColor DarkGray
     }
 
-    $existingRepo = gcloud artifacts repositories list --project $ProjectId --location $Region --filter="name:$RepoName" --format="value(name)" 2>$null
+    $ErrorActionPreference = 'Continue'
+    $existingRepo = (gcloud artifacts repositories list --project $ProjectId --location $Region --filter="name:$RepoName" --format="value(name)" 2>$null)
+    $ErrorActionPreference = $oldEap
+
     if ($existingRepo) {
         Write-Host "Deleting Artifact Registry repository '$RepoName'..." -ForegroundColor Yellow
-        gcloud artifacts repositories delete $RepoName --location $Region --quiet --project $ProjectId
+        $ErrorActionPreference = 'Continue'
+        gcloud artifacts repositories delete $RepoName --location $Region --quiet --project $ProjectId 2>$null
+        $ErrorActionPreference = $oldEap
     } else {
         Write-Host "Artifact Registry repository '$RepoName' does not exist." -ForegroundColor DarkGray
     }
 
     Write-Host "=== Teardown Complete ===" -ForegroundColor Green
 }
+

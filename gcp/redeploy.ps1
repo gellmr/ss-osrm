@@ -30,7 +30,11 @@ if (-not $env:WAREHOUSE_LAT -or -not $env:WAREHOUSE_LNG -or -not $env:WAREHOUSE_
 }
 
 # 1. Verify GCP project alignment
+$oldEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 $currentProject = (gcloud config get-value project 2>$null).Trim()
+$ErrorActionPreference = $oldEap
+
 if ($currentProject -ne $ProjectId) {
     Write-Error "Current GCP project is '$currentProject'. Expected '$ProjectId'. Run 'gcloud config set project $ProjectId'."
     exit 1
@@ -78,7 +82,9 @@ docker build -t $imageUri -f "$RootDir\Dockerfile" "$RootDir"
 
 # 5. Authenticate docker with Artifact Registry & push image
 Write-Host "Configuring docker authentication for $Region-docker.pkg.dev..." -ForegroundColor Cyan
-gcloud auth configure-docker "${Region}-docker.pkg.dev" --quiet
+$ErrorActionPreference = 'Continue'
+gcloud auth configure-docker "${Region}-docker.pkg.dev" --quiet 2>$null
+$ErrorActionPreference = $oldEap
 
 Write-Host "Pushing container image to Artifact Registry..." -ForegroundColor Cyan
 docker push $imageUri
@@ -91,6 +97,7 @@ if ($env:GEOAPIFY_API_KEY) {
 
 # 7. Deploy container to Cloud Run
 Write-Host "Deploying container image to Cloud Run service '$ServiceName'..." -ForegroundColor Cyan
+$ErrorActionPreference = 'Continue'
 gcloud run deploy $ServiceName `
     --image=$imageUri `
     --platform=managed `
@@ -100,8 +107,10 @@ gcloud run deploy $ServiceName `
     --no-allow-unauthenticated `
     --set-env-vars="$envVars" `
     --project=$ProjectId
+$ErrorActionPreference = $oldEap
 
 # 8. Grant roles/run.invoker to active authenticated gcloud user
+$ErrorActionPreference = 'Continue'
 $activeUser = (gcloud config get-value account 2>$null).Trim()
 if ($activeUser) {
     Write-Host "Granting 'roles/run.invoker' to local user ($activeUser)..." -ForegroundColor Cyan
@@ -109,11 +118,14 @@ if ($activeUser) {
         --region=$Region `
         --member="user:$activeUser" `
         --role="roles/run.invoker" `
-        --project=$ProjectId
+        --project=$ProjectId 2>$null
 }
 
-$serviceUrl = (gcloud run services describe $ServiceName --platform=managed --region=$Region --project=$ProjectId --format="value(status.url)").Trim()
+$serviceUrl = (gcloud run services describe $ServiceName --platform=managed --region=$Region --project=$ProjectId --format="value(status.url)" 2>$null).Trim()
+$ErrorActionPreference = $oldEap
+
 Write-Host ""
 Write-Host "=== Redeploy Complete ===" -ForegroundColor Green
 Write-Host "Service URL: $serviceUrl" -ForegroundColor Yellow
+
 
