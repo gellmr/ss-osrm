@@ -1,8 +1,15 @@
 #!/bin/bash
 set -e
 
-# Search for preprocessed .osrm map file in /data directory
-MAP_FILE=$(ls /data/*.osrm 2>/dev/null | head -n 1)
+echo "[ENTRYPOINT] Listing contents of /data:"
+ls -la /data || true
+
+# Search for the base OSRM file in /data
+MAP_FILE=$(find /data -maxdepth 1 -type f -name "*.osrm" 2>/dev/null | head -n 1)
+
+if [ -z "$MAP_FILE" ]; then
+  MAP_FILE=$(find /data -maxdepth 1 -type f -name "*osrm*" ! -name "*.hsgr" ! -name "*.ebg" ! -name "*.names" ! -name "*.edges" ! -name "*.properties" ! -name "*.icd" ! -name "*.restrictions" ! -name "*.timestamp" ! -name "*.tls" ! -name "*.tld" 2>/dev/null | head -n 1)
+fi
 
 if [ -z "$MAP_FILE" ]; then
   echo "[ENTRYPOINT ERROR] No .osrm map artifact found in /data directory!"
@@ -45,3 +52,4 @@ while true; do
 
   sleep 2
 done
+

@@ -16,7 +16,8 @@ steps:
       - '-c'
       - |
         mkdir -p data
-        cp bbbike/*.osrm* data/
+        cp -v bbbike/*.osrm* data/
+        ls -la data/
 
   # 4. Build container image with baked-in graph data
   - name: 'gcr.io/cloud-builders/docker'
@@ -24,5 +25,6 @@ steps:
 
 images:
   - '${_IMAGE_URI}'
+
 
 
