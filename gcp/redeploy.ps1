@@ -56,38 +56,18 @@ if (-not (Test-Path $mapFilePath)) {
 
 Write-Host "Target map file identified: $mapFileName" -ForegroundColor Cyan
 
-# 3. Process OSRM graph files via Docker (osrm-extract & osrm-contract)
-New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
-
+# 3. Submit build job to GCP Cloud Build (processes OSRM graph & builds container image)
 $mapBaseName = [System.IO.Path]::GetFileNameWithoutExtension($mapFileName)
+$imageUri    = "${Region}-docker.pkg.dev/${ProjectId}/${RepoName}/${ServiceName}:latest"
 
-Write-Host "Running osrm-extract against $mapFileName..." -ForegroundColor Cyan
-docker run --rm `
-    -v "${BbikeDir}:/input" `
-    -v "${DataDir}:/data" `
-    ghcr.io/project-osrm/osrm-backend:v5.27.1 `
-    osrm-extract -p /opt/car.lua "/input/$mapFileName"
-
-Write-Host "Running osrm-contract against generated graph..." -ForegroundColor Cyan
-docker run --rm `
-    -v "${DataDir}:/data" `
-    ghcr.io/project-osrm/osrm-backend:v5.27.1 `
-    osrm-contract "/data/${mapBaseName}.osrm"
-
-# 4. Build Docker container image
-$imageUri = "${Region}-docker.pkg.dev/${ProjectId}/${RepoName}/${ServiceName}:latest"
-
-Write-Host "Building Docker image: $imageUri..." -ForegroundColor Cyan
-docker build -t $imageUri -f "$RootDir\Dockerfile" "$RootDir"
-
-# 5. Authenticate docker with Artifact Registry & push image
-Write-Host "Configuring docker authentication for $Region-docker.pkg.dev..." -ForegroundColor Cyan
+Write-Host "Submitting build to GCP Cloud Build..." -ForegroundColor Cyan
+$oldEap = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
-gcloud auth configure-docker "${Region}-docker.pkg.dev" --quiet 2>$null
+gcloud builds submit "$RootDir" `
+    --config="$RootDir\gcp\cloudbuild.yaml" `
+    --substitutions="_MAP_FILE=$mapFileName,_MAP_BASE_NAME=$mapBaseName,_IMAGE_URI=$imageUri" `
+    --project=$ProjectId
 $ErrorActionPreference = $oldEap
-
-Write-Host "Pushing container image to Artifact Registry..." -ForegroundColor Cyan
-docker push $imageUri
 
 # 6. Construct container environment variables dynamically from PowerShell session
 $envVars = "WAREHOUSE_ADDRESS=$env:WAREHOUSE_ADDRESS,WAREHOUSE_LAT=$env:WAREHOUSE_LAT,WAREHOUSE_LNG=$env:WAREHOUSE_LNG"

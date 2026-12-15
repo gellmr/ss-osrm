@@ -1,0 +1,26 @@
+steps:
+  # 1. Extract OSRM graph from map file
+  - name: 'ghcr.io/project-osrm/osrm-backend:v5.27.1'
+    entrypoint: 'osrm-extract'
+    args: ['-p', '/opt/car.lua', 'bbbike/${_MAP_FILE}']
+
+  # 2. Contract OSRM graph
+  - name: 'ghcr.io/project-osrm/osrm-backend:v5.27.1'
+    entrypoint: 'osrm-contract'
+    args: ['bbbike/${_MAP_BASE_NAME}.osrm']
+
+  # 3. Copy processed .osrm graph files to data/ folder for Docker build
+  - name: 'ubuntu'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        mkdir -p data
+        cp bbbike/${_MAP_BASE_NAME}.osrm* data/
+
+  # 4. Build container image with baked-in graph data
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-t', '${_IMAGE_URI}', '.']
+
+images:
+  - '${_IMAGE_URI}'
