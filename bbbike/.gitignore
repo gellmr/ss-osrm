@@ -1,0 +1,6 @@
+
+# Ignore the temp folder
+temp/
+
+# Ignore any downloaded map files
+*.osm.pbf
