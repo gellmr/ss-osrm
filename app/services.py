@@ -105,8 +105,10 @@ class RouteService:
         lat_lng_coords = [[c[1], c[0]] for c in geojson_coords]
         polyline_str = _encode_polyline(lat_lng_coords)
 
-        # In OSRM /trip: waypoints[i] corresponds to input coordinate i (0 = Warehouse, 1..N = stops[i-1])
-        # waypoints[i]["waypoint_index"] is the visit order (0, 1, 2...) in the trip
+        # Build ordered_stops with K+1 entries:
+        # Index 0: Warehouse Start (leg_dist = 0, leg_dur = 0)
+        # Index 1..N: Drop 1..N (leg_dist = legs[i-1].distance)
+        # Index N+1: Warehouse Return (leg_dist = legs[N].distance)
         trip_sequence = [None] * len(waypoints)
         for input_idx, wp in enumerate(waypoints):
             visit_order = wp.get("waypoint_index", 0)
@@ -124,11 +126,24 @@ class RouteService:
         ordered_stops: List[StopWaypoint] = []
         legs = primary_trip.get("legs", [])
 
-        for seq_idx, item in enumerate(trip_sequence):
+        # 1. Stop 0: Warehouse Start
+        wh_item = trip_sequence[0] if len(trip_sequence) > 0 and trip_sequence[0] else None
+        ordered_stops.append(StopWaypoint(
+            stop_id=None,
+            waypoint_order=0,
+            location=wh_item["location"] if wh_item else wh_loc,
+            distance_from_previous_meters=0.0,
+            duration_from_previous_seconds=0.0
+        ))
+
+        # 2. Stop 1..N: Delivery Drops
+        for seq_idx in range(1, len(trip_sequence)):
+            item = trip_sequence[seq_idx]
             if item is None:
                 continue
-            leg_dist = float(legs[seq_idx].get("distance", 0.0)) if seq_idx < len(legs) else 0.0
-            leg_dur = float(legs[seq_idx].get("duration", 0.0)) if seq_idx < len(legs) else 0.0
+            leg_idx = seq_idx - 1
+            leg_dist = float(legs[leg_idx].get("distance", 0.0)) if leg_idx < len(legs) else 0.0
+            leg_dur = float(legs[leg_idx].get("duration", 0.0)) if leg_idx < len(legs) else 0.0
 
             ordered_stops.append(StopWaypoint(
                 stop_id=item["stop_id"],
@@ -137,6 +152,19 @@ class RouteService:
                 distance_from_previous_meters=round(leg_dist, 2),
                 duration_from_previous_seconds=round(leg_dur, 2)
             ))
+
+        # 3. Final Stop N+1: Warehouse Return
+        final_leg_idx = len(trip_sequence) - 1
+        final_dist = float(legs[final_leg_idx].get("distance", 0.0)) if final_leg_idx < len(legs) else 0.0
+        final_dur = float(legs[final_leg_idx].get("duration", 0.0)) if final_leg_idx < len(legs) else 0.0
+
+        ordered_stops.append(StopWaypoint(
+            stop_id=None,
+            waypoint_order=len(trip_sequence),
+            location=wh_item["location"] if wh_item else wh_loc,
+            distance_from_previous_meters=round(final_dist, 2),
+            duration_from_previous_seconds=round(final_dur, 2)
+        ))
 
         return MultiStopRouteResponse(
             warehouse=wh_loc,
