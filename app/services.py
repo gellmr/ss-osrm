@@ -105,26 +105,35 @@ class RouteService:
         lat_lng_coords = [[c[1], c[0]] for c in geojson_coords]
         polyline_str = _encode_polyline(lat_lng_coords)
 
-        sorted_waypoints = sorted(waypoints, key=lambda w: w.get("waypoint_index", 0))
+        # In OSRM /trip: waypoints[i] corresponds to input coordinate i (0 = Warehouse, 1..N = stops[i-1])
+        # waypoints[i]["waypoint_index"] is the visit order (0, 1, 2...) in the trip
+        trip_sequence = [None] * len(waypoints)
+        for input_idx, wp in enumerate(waypoints):
+            visit_order = wp.get("waypoint_index", 0)
+            
+            stop_id = None
+            if input_idx > 0 and (input_idx - 1) < len(req.stops):
+                stop_id = req.stops[input_idx - 1].id
+                
+            if 0 <= visit_order < len(trip_sequence):
+                trip_sequence[visit_order] = {
+                    "stop_id": stop_id,
+                    "location": Location(lat=wp["location"][1], lng=wp["location"][0])
+                }
 
         ordered_stops: List[StopWaypoint] = []
         legs = primary_trip.get("legs", [])
 
-        for idx, wp in enumerate(sorted_waypoints):
-            input_index = wp.get("trips_index", wp.get("waypoint_index", 0))
-            wp_location = Location(lat=wp["location"][1], lng=wp["location"][0])
-
-            stop_id = None
-            if input_index > 0 and (input_index - 1) < len(req.stops):
-                stop_id = req.stops[input_index - 1].id
-
-            leg_dist = float(legs[idx].get("distance", 0.0)) if idx < len(legs) else 0.0
-            leg_dur = float(legs[idx].get("duration", 0.0)) if idx < len(legs) else 0.0
+        for seq_idx, item in enumerate(trip_sequence):
+            if item is None:
+                continue
+            leg_dist = float(legs[seq_idx].get("distance", 0.0)) if seq_idx < len(legs) else 0.0
+            leg_dur = float(legs[seq_idx].get("duration", 0.0)) if seq_idx < len(legs) else 0.0
 
             ordered_stops.append(StopWaypoint(
-                stop_id=stop_id,
-                waypoint_order=idx,
-                location=wp_location,
+                stop_id=item["stop_id"],
+                waypoint_order=seq_idx,
+                location=item["location"],
                 distance_from_previous_meters=round(leg_dist, 2),
                 duration_from_previous_seconds=round(leg_dur, 2)
             ))

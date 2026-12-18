@@ -81,8 +81,9 @@ try {
     Write-Host "Response Payload:" -ForegroundColor DarkGray
     Write-Host $jsonOutput
 
-    if ($response.total_distance_km -gt 0 -and $response.ordered_stops.Count -gt 0) {
-        Write-Host "[PASS] Multi-stop delivery dispatch route generated! Total distance: $($response.total_distance_km) km, Duration: $($response.total_duration_minutes) mins." -ForegroundColor Green
+    $hasStopIds = $response.ordered_stops | Where-Object { $_.stop_id -ne $null }
+    if ($response.total_distance_km -gt 0 -and $response.ordered_stops.Count -gt 0 -and $hasStopIds.Count -gt 0) {
+        Write-Host "[PASS] Multi-stop delivery dispatch route generated with $($hasStopIds.Count) stop IDs! Total distance: $($response.total_distance_km) km, Duration: $($response.total_duration_minutes) mins." -ForegroundColor Green
     } else {
         Write-Host "[FAIL] Multi-stop route response returned empty or invalid data." -ForegroundColor Red
         exit 1
