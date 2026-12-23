@@ -171,7 +171,7 @@ WAREHOUSE_LNG: "$($env:WAREHOUSE_LNG)"
             $failedCount = 0
 
             foreach ($dRaw in $allDigests) {
-                $d = ($dRaw ?? "").Trim()
+                $d = ([string]$dRaw).Trim()
 
                 if ([string]::IsNullOrWhiteSpace($d) -or $d -eq $servingDigest) {
                     continue
