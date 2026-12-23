@@ -106,10 +106,10 @@ WAREHOUSE_LNG: "$($env:WAREHOUSE_LNG)"
     if ($deployExitCode -eq 0) {
         Write-Host "`n[Prune] Verifying active Cloud Run revision and serving image SHA..." -ForegroundColor Cyan
 
-        $serviceJsonRaw = (gcloud run services describe $ServiceName `
-            --region $Region `
-            --project $ProjectId `
-            --format="json(status.traffic, status.latestReadyRevisionName)" 2>$null) | Out-String
+        $ErrorActionPreference = 'Continue'
+
+        $serviceCmd = "gcloud run services describe $ServiceName --region $Region --project $ProjectId --format=`"json(status.traffic, status.latestReadyRevisionName)`" 2>NUL"
+        $serviceJsonRaw = (cmd.exe /c $serviceCmd) | Out-String
 
         $servingDigest = $null
         $activeRevisionName = $null
@@ -132,10 +132,8 @@ WAREHOUSE_LNG: "$($env:WAREHOUSE_LNG)"
         }
 
         if ($activeRevisionName) {
-            $revisionJsonRaw = (gcloud run revisions describe $activeRevisionName `
-                --region $Region `
-                --project $ProjectId `
-                --format="json(status.containerStatuses, spec.containers)" 2>$null) | Out-String
+            $revCmd = "gcloud run revisions describe $activeRevisionName --region $Region --project $ProjectId --format=`"json(status.containerStatuses, spec.containers)`" 2>NUL"
+            $revisionJsonRaw = (cmd.exe /c $revCmd) | Out-String
 
             if ($revisionJsonRaw) {
                 try {
@@ -165,7 +163,8 @@ WAREHOUSE_LNG: "$($env:WAREHOUSE_LNG)"
             Write-Host "[Prune] Querying Artifact Registry for image digests..." -ForegroundColor Cyan
 
             $repoPath = "${Region}-docker.pkg.dev/${ProjectId}/${RepoName}/${ServiceName}"
-            $allDigests = (gcloud artifacts docker images list $repoPath --format="value(DIGEST)" 2>$null)
+            $listCmd = "gcloud artifacts docker images list $repoPath --format=`"value(DIGEST)`" 2>NUL"
+            $allDigests = (cmd.exe /c $listCmd)
 
             $prunedCount = 0
             $failedCount = 0
@@ -189,6 +188,7 @@ WAREHOUSE_LNG: "$($env:WAREHOUSE_LNG)"
 
             Write-Host "`n[Prune Summary] Pruned: $prunedCount | Failures: $failedCount | Active Preserved: 1 ($servingDigest)" -ForegroundColor Green
         }
+        $ErrorActionPreference = $oldEap
     }
 }
 finally {
@@ -199,17 +199,17 @@ finally {
 
 # 8. Grant roles/run.invoker to active authenticated gcloud user
 $ErrorActionPreference = 'Continue'
-$activeUser = (gcloud config get-value account 2>$null).Trim()
+$activeUserCmd = "gcloud config get-value account 2>NUL"
+$activeUser = (cmd.exe /c $activeUserCmd)
 if ($activeUser) {
+    $activeUser = $activeUser.Trim()
     Write-Host "Granting 'roles/run.invoker' to local user ($activeUser)..." -ForegroundColor Cyan
-    gcloud run services add-iam-policy-binding $ServiceName `
-        --region=$Region `
-        --member="user:$activeUser" `
-        --role="roles/run.invoker" `
-        --project=$ProjectId 2>$null
+    & cmd.exe /c "gcloud run services add-iam-policy-binding $ServiceName --region=$Region --member=`"user:$activeUser`" --role=`"roles/run.invoker`" --project=$ProjectId 2>NUL" | Out-Null
 }
 
-$serviceUrl = (gcloud run services describe $ServiceName --platform=managed --region=$Region --project=$ProjectId --format="value(status.url)" 2>$null).Trim()
+$urlCmd = "gcloud run services describe $ServiceName --platform=managed --region=$Region --project=$ProjectId --format=`"value(status.url)`" 2>NUL"
+$serviceUrl = (cmd.exe /c $urlCmd)
+if ($serviceUrl) { $serviceUrl = $serviceUrl.Trim() }
 $ErrorActionPreference = $oldEap
 
 Write-Host ""
