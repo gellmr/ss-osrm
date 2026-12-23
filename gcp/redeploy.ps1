@@ -32,6 +32,11 @@ if (-not $env:WAREHOUSE_LAT -or -not $env:WAREHOUSE_LNG -or -not $env:WAREHOUSE_
 # 1. Verify GCP project alignment
 $oldEap = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
+
+# Ensure gcloud is pointing to the right project
+Write-Host "`nSetting active GCP project to $ProjectId..."
+gcloud config set project $ProjectId --quiet 2>$null | Out-Null
+
 $currentProject = (gcloud config get-value project 2>$null).Trim()
 $ErrorActionPreference = $oldEap
 

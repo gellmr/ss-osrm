@@ -27,6 +27,11 @@ Write-Host "Checking gcloud authentication and selected project..." -ForegroundC
 # Prevent gcloud stderr diagnostic messages from triggering NativeCommandError in PowerShell
 $oldEap = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
+
+# Ensure gcloud is pointing to the right project
+Write-Host "`nSetting active GCP project to $ProjectId..."
+gcloud config set project $ProjectId --quiet 2>$null | Out-Null
+
 $currentProject = (gcloud config get-value project 2>$null).Trim()
 $ErrorActionPreference = $oldEap
 
