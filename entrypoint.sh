@@ -21,6 +21,16 @@ echo "[ENTRYPOINT] Starting osrm-routed --algorithm ch on 127.0.0.1:5000..."
 osrm-routed --algorithm ch "$MAP_FILE" --ip 127.0.0.1 --port 5000 &
 OSRM_PID=$!
 
+# Read warehouse coordinates from environment variables
+WH_LAT="${WAREHOUSE_LAT}"
+WH_LNG="${WAREHOUSE_LNG}"
+
+echo "[ENTRYPOINT] Waiting for osrm-routed to load map graph on port 5000..."
+until curl -s "http://127.0.0.1:5000/nearest/v1/driving/${WH_LNG},${WH_LAT}" > /dev/null 2>&1; do
+  sleep 0.2
+done
+echo "[ENTRYPOINT] osrm-routed is ready on port 5000."
+
 echo "[ENTRYPOINT] Starting FastAPI / Uvicorn server on port ${PORT:-8080}..."
 uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8080}" &
 UVICORN_PID=$!
