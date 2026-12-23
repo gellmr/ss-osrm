@@ -65,6 +65,43 @@ if ($Up) {
         Write-Host "Artifact Registry repository '$RepoName' already exists." -ForegroundColor Green
     }
 
+    # Configure Artifact Registry cleanup policy as automated safety net (purges untagged images older than 1 day)
+    Write-Host "Setting Artifact Registry cleanup policy for '$RepoName'..." -ForegroundColor Cyan
+    $policyJsonPath = Join-Path $env:TEMP "ar-cleanup-policy.json"
+    $policyJsonContent = @"
+[
+  {
+    "name": "delete-untagged-images",
+    "action": "DELETE",
+    "condition": {
+      "tagState": "UNTAGGED",
+      "olderThan": "1d"
+    }
+  },
+  {
+    "name": "keep-latest-version",
+    "action": "KEEP",
+    "mostRecentVersions": {
+      "keepCount": 1
+    }
+  }
+]
+"@
+    try {
+        Set-Content -Path $policyJsonPath -Value $policyJsonContent -Encoding UTF8
+        $ErrorActionPreference = 'Continue'
+        gcloud artifacts repositories set-cleanup-policies $RepoName `
+            --location=$Region `
+            --policy="$policyJsonPath" `
+            --project=$ProjectId --quiet 2>$null
+        $ErrorActionPreference = $oldEap
+    }
+    finally {
+        if (Test-Path $policyJsonPath) {
+            Remove-Item -LiteralPath $policyJsonPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     Write-Host "=== Provisioning Complete ===" -ForegroundColor Green
 }
 
