@@ -2,12 +2,12 @@ steps:
   # 1. Extract OSRM graph from map file
   - name: 'ghcr.io/project-osrm/osrm-backend:v5.27.1'
     entrypoint: 'osrm-extract'
-    args: ['-p', '/opt/car.lua', 'bbbike/${_MAP_FILE}']
+    args: ['-p', '/opt/car.lua', '${_MAP_DIR}/${_MAP_FILE}']
 
   # 2. Contract OSRM graph
   - name: 'ghcr.io/project-osrm/osrm-backend:v5.27.1'
     entrypoint: 'osrm-contract'
-    args: ['bbbike/${_MAP_FILE}']
+    args: ['${_MAP_DIR}/${_MAP_FILE}']
 
   # 3. Copy processed .osrm graph files to data/ folder for Docker build
   - name: 'ubuntu'
@@ -16,12 +16,15 @@ steps:
       - '-c'
       - |
         mkdir -p data
-        cp -v bbbike/*.osrm* data/
+        cp -v ${_MAP_DIR}/*.osrm* data/
         ls -la data/
 
   # 4. Build container image with baked-in graph data
   - name: 'gcr.io/cloud-builders/docker'
     args: ['build', '-t', '${_IMAGE_URI}', '.']
+
+substitutions:
+  _MAP_DIR: 'western-australia-latest'
 
 images:
   - '${_IMAGE_URI}'

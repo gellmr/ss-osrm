@@ -9,9 +9,9 @@ $RepoName  = "ss-osrm-repo"
 $ServiceName = "ss-osrm"
 
 $RootDir   = Split-Path -Path $PSScriptRoot -Parent
-$BbikeDir  = Join-Path $RootDir "bbbike"
+$MapDir    = Join-Path $RootDir "western-australia-latest"
 $DataDir   = Join-Path $RootDir "data"
-$TargetMd  = Join-Path $BbikeDir "target.md"
+$TargetMd  = Join-Path $MapDir "target.md"
 
 Write-Host "=== Redeploying OSRM Service ($ServiceName) ===" -ForegroundColor Green
 
@@ -42,15 +42,15 @@ if ($currentProject -ne $ProjectId) {
 
 # 2. Check OSRM target map file
 if (-not (Test-Path $TargetMd)) {
-    Write-Error "Target map descriptor not found at $TargetMd. Run ./bbbike/get.ps1 -Def first."
+    Write-Error "Target map descriptor not found at $TargetMd. Run ./western-australia-latest/get.ps1 -Def first."
     exit 1
 }
 
 $mapFileName = (Get-Content $TargetMd -Raw).Trim()
-$mapFilePath = Join-Path $BbikeDir $mapFileName
+$mapFilePath = Join-Path $MapDir $mapFileName
 
 if (-not (Test-Path $mapFilePath)) {
-    Write-Error "Target map file '$mapFileName' not found at $mapFilePath. Run ./bbbike/get.ps1 -Def first."
+    Write-Error "Target map file '$mapFileName' not found at $mapFilePath. Run ./western-australia-latest/get.ps1 -Def first."
     exit 1
 }
 
@@ -64,7 +64,7 @@ $oldEap = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 gcloud builds submit "$RootDir" `
     --config="$RootDir\gcp\cloudbuild.yaml" `
-    --substitutions="_MAP_FILE=$mapFileName,_IMAGE_URI=$imageUri" `
+    --substitutions="_MAP_DIR=western-australia-latest,_MAP_FILE=$mapFileName,_IMAGE_URI=$imageUri" `
     --project=$ProjectId
 
 if ($LASTEXITCODE -ne 0) {
@@ -99,7 +99,97 @@ WAREHOUSE_LNG: "$($env:WAREHOUSE_LNG)"
         --no-allow-unauthenticated `
         --env-vars-file="$envYamlPath" `
         --project=$ProjectId
+    $deployExitCode = $LASTEXITCODE
     $ErrorActionPreference = $oldEap
+
+    # 6. Post-Deploy Prune: Clean up superseded image digests in Artifact Registry
+    if ($deployExitCode -eq 0) {
+        Write-Host "`n[Prune] Verifying active Cloud Run revision and serving image SHA..." -ForegroundColor Cyan
+
+        $serviceJsonRaw = (gcloud run services describe $ServiceName `
+            --region $Region `
+            --project $ProjectId `
+            --format="json(status.traffic, status.latestReadyRevisionName)" 2>$null) | Out-String
+
+        $servingDigest = $null
+        $activeRevisionName = $null
+
+        if ($serviceJsonRaw) {
+            try {
+                $serviceData = $serviceJsonRaw | ConvertFrom-Json
+                $trafficList = $serviceData.status.traffic
+                $latestReady = $serviceData.status.latestReadyRevisionName
+
+                $activeTraffic = $trafficList | Where-Object { $_.percent -gt 0 } | Select-Object -First 1
+                if ($activeTraffic -and $activeTraffic.revisionName) {
+                    $activeRevisionName = $activeTraffic.revisionName
+                } elseif ($latestReady) {
+                    $activeRevisionName = $latestReady
+                }
+            } catch {
+                Write-Warning "[Prune] Could not parse Cloud Run service status JSON."
+            }
+        }
+
+        if ($activeRevisionName) {
+            $revisionJsonRaw = (gcloud run revisions describe $activeRevisionName `
+                --region $Region `
+                --project $ProjectId `
+                --format="json(status.containerStatuses, spec.containers)" 2>$null) | Out-String
+
+            if ($revisionJsonRaw) {
+                try {
+                    $revData = $revisionJsonRaw | ConvertFrom-Json
+                    $rawImageRef = $null
+
+                    if ($revData.status.containerStatuses -and $revData.status.containerStatuses[0].imageDigest) {
+                        $rawImageRef = $revData.status.containerStatuses[0].imageDigest
+                    } elseif ($revData.spec.containers -and $revData.spec.containers[0].image) {
+                        $rawImageRef = $revData.spec.containers[0].image
+                    }
+
+                    if ($rawImageRef -match "(sha256:[a-f0-9]{64})") {
+                        $servingDigest = $Matches[1]
+                    }
+                } catch {
+                    Write-Warning "[Prune] Could not parse Cloud Run revision JSON."
+                }
+            }
+        }
+
+        if (-not $servingDigest -or $servingDigest -notmatch "^sha256:[a-f0-9]{64}$") {
+            Write-Warning "[Prune] Could not verify active serving digest SHA. Skipping digest pruning to safeguard deployment."
+        } else {
+            Write-Host "[Prune] Active serving revision: $activeRevisionName" -ForegroundColor Green
+            Write-Host "[Prune] Active serving digest SHA: $servingDigest" -ForegroundColor Green
+            Write-Host "[Prune] Querying Artifact Registry for image digests..." -ForegroundColor Cyan
+
+            $repoPath = "${Region}-docker.pkg.dev/${ProjectId}/${RepoName}/${ServiceName}"
+            $allDigests = (gcloud artifacts docker images list $repoPath --format="value(DIGEST)" 2>$null)
+
+            $prunedCount = 0
+            $failedCount = 0
+
+            foreach ($dRaw in $allDigests) {
+                $d = ($dRaw ?? "").Trim()
+
+                if ([string]::IsNullOrWhiteSpace($d) -or $d -eq $servingDigest) {
+                    continue
+                }
+
+                Write-Host "  -> Pruning superseded digest: $d" -ForegroundColor Yellow
+                & cmd.exe /c "gcloud artifacts docker images delete `"$repoPath@$d`" --quiet --delete-tags 2>NUL" | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    $prunedCount++
+                } else {
+                    Write-Warning "  [!] Failed to delete digest $d"
+                    $failedCount++
+                }
+            }
+
+            Write-Host "`n[Prune Summary] Pruned: $prunedCount | Failures: $failedCount | Active Preserved: 1 ($servingDigest)" -ForegroundColor Green
+        }
+    }
 }
 finally {
     if (Test-Path $envYamlPath) {
