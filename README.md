@@ -1,7 +1,6 @@
 # OSRM Microservice (`ss-osrm`)
 
-Python / FastAPI microservice providing OSRM backed routing / multi-stop dispatch calculations within Western Australia. \
-This service is consumed by the [`rwasp-gcp`](https://github.com/gellmr/RwASP) **Sports Store** application mapping features.
+Python / FastAPI microservice providing OSRM backed routing / multi-stop dispatch calculations within Western Australia. This service is consumed by the [`rwasp-gcp`](https://github.com/gellmr/RwASP) **Sports Store** application mapping features.
 
 <img width="933" height="871" alt="image" src="https://github.com/user-attachments/assets/2aa8b12d-e70f-480a-beb9-4d8a3ec9b696" />
 
