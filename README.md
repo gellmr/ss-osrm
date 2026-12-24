@@ -2,6 +2,8 @@
 
 FastAPI microservice providing OSRM-backed Perth Western Australia routing and multi-stop dispatch calculations for Sports Store (`awasp-gcp` and `rwasp-gcp`).
 
+<img width="933" height="871" alt="image" src="https://github.com/user-attachments/assets/2aa8b12d-e70f-480a-beb9-4d8a3ec9b696" />
+
 ## Endpoints
 - `GET /health`: Health and engine status check
 - `POST /single-order`: Routing from warehouse (or custom origin) to delivery destination
